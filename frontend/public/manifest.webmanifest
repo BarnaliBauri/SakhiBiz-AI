@@ -1,0 +1,26 @@
+
+{
+  "id": "/",
+  "name": "SakhiBiz AI",
+  "short_name": "SakhiBiz",
+  "description": "Your multilingual AI business companion for women entrepreneurs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8fc",
+  "theme_color": "#713b8f",
+  "categories": [
+    "business",
+    "finance",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/sakhibiz-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

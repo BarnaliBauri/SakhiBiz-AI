@@ -1,0 +1,11 @@
+﻿
+fastapi
+uvicorn[standard]
+sqlalchemy
+google-genai
+python-dotenv
+reportlab
+pwdlib[argon2]
+PyJWT
+email-validator
+psycopg[binary]
