@@ -2,13 +2,13 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Depends
-from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from app.ai.transaction_extractor import extract_transactions
 from app.schemas.ai_transaction import TransactionExtractionResponse
-from app.utils.security import get_current_user
+from app.dependencies.auth import get_current_user
 from app.models.user import User
+
 
 router = APIRouter(
     prefix="/api/ai",
