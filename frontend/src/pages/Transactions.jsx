@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AITransactionAssistant from "../components/AITransactionAssistant";
 import TransactionForm from "../components/TransactionForm";
@@ -13,6 +13,14 @@ import {
   deletePendingTransaction,
   syncPendingTransactions,
 } from "../services/offlineTransactions";
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value || 0);
+}
 
 function Transactions() {
   const [transactions, setTransactions] = useState([]);
@@ -36,19 +44,14 @@ function Transactions() {
       setTransactions(data);
       setError("");
     } catch (err) {
-      setError(
-        err.message || "Unable to load server transactions."
-      );
+      setError(err.message || "Unable to load server transactions.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   const refreshAll = useCallback(async () => {
-    await Promise.all([
-      loadTransactions(),
-      refreshPending(),
-    ]);
+    await Promise.all([loadTransactions(), refreshPending()]);
   }, [loadTransactions, refreshPending]);
 
   const retrySync = useCallback(async () => {
@@ -67,13 +70,11 @@ function Transactions() {
 
       const remaining = await getPendingTransactions();
 
-      if (remaining.length === 0) {
-        setMessage("All transactions are synchronized.");
-      } else {
-        setMessage(
-          `${remaining.length} transaction(s) are still waiting to sync.`
-        );
-      }
+      setMessage(
+        remaining.length === 0
+          ? "All transactions are synchronized."
+          : `${remaining.length} transaction(s) are still waiting to sync.`
+      );
     } catch (err) {
       setError(err.message || "Unable to synchronize transactions.");
     } finally {
@@ -85,17 +86,12 @@ function Transactions() {
     let active = true;
 
     Promise.resolve().then(() => {
-      if (active) {
-        return refreshAll();
-      }
+      if (active) return refreshAll();
     });
 
     const handleOnline = async () => {
       setOnline(true);
-
-      if (active) {
-        await retrySync();
-      }
+      if (active) await retrySync();
     };
 
     const handleOffline = () => {
@@ -118,7 +114,6 @@ function Transactions() {
 
     return () => {
       active = false;
-
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("sakhibiz-sync-updated", handleSync);
@@ -127,7 +122,6 @@ function Transactions() {
   }, [refreshAll, retrySync]);
 
   async function saveTransaction(data) {
-    // Generate the ID once and preserve it across retries.
     const payload = {
       ...data,
       client_transaction_id:
@@ -136,9 +130,7 @@ function Transactions() {
 
     if (!navigator.onLine) {
       await queueTransaction(payload);
-      setMessage(
-        "Saved on this device. It will sync when you're online."
-      );
+      setMessage("Saved on this device. It will sync when you're online.");
       await refreshAll();
       return;
     }
@@ -147,7 +139,6 @@ function Transactions() {
       await api.addTransaction(payload);
       setMessage("Transaction saved successfully.");
     } catch (err) {
-      // Queue only network failures, not validation or authentication errors.
       if (err instanceof TypeError) {
         await queueTransaction(payload);
         setMessage(
@@ -168,14 +159,10 @@ function Transactions() {
 
     try {
       if (editing?.local_id) {
-        await updatePendingTransaction(
-          editing.client_transaction_id,
-          {
-            ...data,
-            client_transaction_id:
-              editing.client_transaction_id,
-          }
-        );
+        await updatePendingTransaction(editing.client_transaction_id, {
+          ...data,
+          client_transaction_id: editing.client_transaction_id,
+        });
 
         setMessage("Offline transaction updated.");
         setEditing(null);
@@ -211,11 +198,7 @@ function Transactions() {
   }
 
   async function handleDelete(item) {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this transaction?"
-      )
-    ) {
+    if (!window.confirm("Are you sure you want to delete this transaction?")) {
       return;
     }
 
@@ -224,9 +207,7 @@ function Transactions() {
       setMessage("");
 
       if (item.local_id) {
-        await deletePendingTransaction(
-          item.client_transaction_id
-        );
+        await deletePendingTransaction(item.client_transaction_id);
         setMessage("Offline transaction deleted.");
       } else {
         if (!navigator.onLine) {
@@ -253,114 +234,207 @@ function Transactions() {
     })),
     ...transactions,
   ].sort((a, b) =>
-    String(b.transaction_date).localeCompare(
-      String(a.transaction_date)
-    )
+    String(b.transaction_date).localeCompare(String(a.transaction_date))
   );
 
   const failedCount = pending.filter(
     (item) => item.sync_status === "failed"
   ).length;
 
+  const summary = useMemo(() => {
+    const all = displayedTransactions;
+
+    const sales = all
+      .filter((item) => item.transaction_type === "sale")
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    const expenses = all
+      .filter((item) => item.transaction_type === "expense")
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    return {
+      sales,
+      expenses,
+      net: sales - expenses,
+      count: all.length,
+    };
+  }, [displayedTransactions]);
+
   return (
-    <div className="page-container transactions-page">
-      <header className="page-header">
-        <p className="page-eyebrow">BUSINESS WORKSPACE</p>
+    <div className="page-container transactions-page premium-transactions">
+      <header className="transactions-hero">
+        <div className="transactions-hero-copy">
+          <div className="transactions-kicker">
+            <span className="transactions-kicker-dot" />
+            BUSINESS WORKSPACE
+          </div>
 
-        <h1>Transactions</h1>
+          <h1>Transactions<span>.</span></h1>
 
-        <p>
-          Record your business sales and expenses. Use SakhiBiz AI
-          to understand transactions from everyday language.
-        </p>
+          <p>
+            Every sale tells a story. Every expense shapes your growth.
+            Keep your business finances clear and organized with SakhiBiz AI.
+          </p>
+        </div>
+
+        <div className="transactions-hero-side">
+          <div className={`transactions-connection ${online ? "is-online" : "is-offline"}`}>
+            <span className="connection-indicator" />
+            <div>
+              <strong>{online ? "You're online" : "You're offline"}</strong>
+              <small>
+                {pending.length === 0
+                  ? "All transactions synchronized"
+                  : `${pending.length} waiting to sync`}
+              </small>
+            </div>
+          </div>
+
+          {pending.length > 0 && online && (
+            <button
+              type="button"
+              className="transactions-sync-button"
+              onClick={retrySync}
+              disabled={syncing}
+            >
+              {syncing ? "Synchronizing..." : failedCount > 0 ? "Retry sync" : "Sync now"}
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="page-alert" role="status">
-        {online ? "🟢 Online" : "🟠 Offline"} ·{" "}
-        {pending.length} transaction(s) waiting to sync
+      <section className="transactions-summary-grid" aria-label="Financial summary">
+        <article className="transactions-summary-card sales-card">
+          <div className="summary-card-top">
+            <span className="summary-card-label">TOTAL SALES</span>
+            <span className="summary-card-icon">↗</span>
+          </div>
+          <strong>{formatCurrency(summary.sales)}</strong>
+          <small>Recorded business income</small>
+        </article>
 
-        {pending.length > 0 && online && (
-          <button
-            type="button"
-            onClick={retrySync}
-            disabled={syncing}
-          >
-            {syncing
-              ? "Syncing..."
-              : failedCount > 0
-                ? "Retry sync"
-                : "Sync now"}
-          </button>
-        )}
-      </div>
+        <article className="transactions-summary-card expense-card">
+          <div className="summary-card-top">
+            <span className="summary-card-label">TOTAL EXPENSES</span>
+            <span className="summary-card-icon">↘</span>
+          </div>
+          <strong>{formatCurrency(summary.expenses)}</strong>
+          <small>Recorded business spending</small>
+        </article>
+
+        <article className="transactions-summary-card net-card">
+          <div className="summary-card-top">
+            <span className="summary-card-label">NET AMOUNT</span>
+            <span className="summary-card-icon">₹</span>
+          </div>
+          <strong>{formatCurrency(summary.net)}</strong>
+          <small>Sales minus recorded expenses</small>
+        </article>
+
+        <article className="transactions-summary-card count-card">
+          <div className="summary-card-top">
+            <span className="summary-card-label">TRANSACTIONS</span>
+            <span className="summary-card-icon">▤</span>
+          </div>
+          <strong>{summary.count}</strong>
+          <small>Saved and pending records</small>
+        </article>
+      </section>
 
       {failedCount > 0 && (
-        <div className="page-alert page-alert-error">
-          {failedCount} transaction(s) could not sync.
-          Your locally saved records are still available.
+        <div className="transactions-notice notice-error" role="alert">
+          {failedCount} transaction(s) could not sync. Your locally saved records are still available.
         </div>
       )}
 
       {error && (
-        <div className="page-alert page-alert-error">
+        <div className="transactions-notice notice-error" role="alert">
           {error}
         </div>
       )}
 
       {message && (
-        <div className="page-alert page-alert-success">
+        <div className="transactions-notice notice-success" role="status">
           {message}
         </div>
       )}
 
       {saving && (
-        <div className="page-alert">
+        <div className="transactions-notice notice-neutral" role="status">
           Saving your transaction...
         </div>
       )}
 
-      <section className="transactions-ai-section">
+      <section className="transactions-ai-section premium-section">
+        <div className="transactions-section-heading">
+          <div>
+            <span className="transactions-section-eyebrow">YOUR INTELLIGENT ASSISTANT</span>
+            <h2>Let AI do the bookkeeping</h2>
+            <p>Just describe what happened in your business. SakhiBiz understands.</p>
+          </div>
+          <span className="transactions-ai-badge">✦ AI POWERED</span>
+        </div>
+
         <AITransactionAssistant onSave={handleAISave} />
       </section>
 
-      <section className="transactions-form-section">
-        <div className="page-section-heading">
-          <h2>
-            {editing
-              ? "Edit Transaction"
-              : "Add Transaction Manually"}
-          </h2>
-
-          <p>
-            Enter a sale or expense using the form below.
-          </p>
+      <section className="transactions-form-section premium-section">
+        <div className="transactions-section-heading">
+          <div>
+            <span className="transactions-section-eyebrow">QUICK ENTRY</span>
+            <h2>{editing ? "Update transaction" : "Add manually"}</h2>
+            <p>
+              {editing
+                ? "Make changes to your selected transaction."
+                : "Prefer entering details yourself? Use the simple form below."}
+            </p>
+          </div>
+          <span className="transactions-manual-badge">MANUAL ENTRY</span>
         </div>
 
-        <TransactionForm
-          key={editing?.id ?? "new"}
-          onSubmit={handleSubmit}
-          editing={editing}
-          onCancel={() => setEditing(null)}
-        />
-      </section>
-
-      <section className="transactions-history-section">
-        <div className="page-section-heading">
-          <h2>Transaction History</h2>
-          <p>Your recorded business transactions.</p>
-        </div>
-
-        {loading ? (
-          <p>Loading transactions...</p>
-        ) : (
-          <TransactionList
-            transactions={displayedTransactions}
-            onEdit={setEditing}
-            onDelete={handleDelete}
-            showFilters
+        <div className="transactions-content-panel">
+          <TransactionForm
+            key={editing?.id ?? "new"}
+            onSubmit={handleSubmit}
+            editing={editing}
+            onCancel={() => setEditing(null)}
           />
-        )}
+        </div>
       </section>
+
+      <section className="transactions-history-section premium-section">
+        <div className="transactions-section-heading">
+          <div>
+            <span className="transactions-section-eyebrow">YOUR BUSINESS RECORDS</span>
+            <h2>Transaction history</h2>
+            <p>Review, search and manage your recorded sales and expenses.</p>
+          </div>
+          <span className="transactions-record-count">
+            {summary.count} RECORD{summary.count === 1 ? "" : "S"}
+          </span>
+        </div>
+
+        <div className="transactions-content-panel history-panel">
+          {loading ? (
+            <div className="transactions-loading">
+              <span className="transactions-loading-dot" />
+              Loading your transactions...
+            </div>
+          ) : (
+            <TransactionList
+              transactions={displayedTransactions}
+              onEdit={setEditing}
+              onDelete={handleDelete}
+              showFilters
+            />
+          )}
+        </div>
+      </section>
+
+      <footer className="transactions-footer-note">
+        <span>✦</span>
+        Your business records, your decisions. SakhiBiz AI helps you understand your finances.
+      </footer>
     </div>
   );
 }
